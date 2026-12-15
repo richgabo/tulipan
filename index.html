@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feliz cumpleaños Rebe</title>
+<meta name="description" content="Un tulipán hecho de palabras de amor en decenas de idiomas, para Rebe. Desliza hacia abajo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root { --rosa:#ff7fb0; --verde:#5dffb4; --tinta:#05020a; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: var(--tinta); color: #fff; }
+  body { font-family: "Cormorant Garamond", Georgia, serif; }
+  #scroll { height: 900vh; }
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #words { position: absolute; inset: 0; pointer-events: none; }
+  .w { position: absolute; left: 50%; top: 50%; white-space: nowrap; font-size: 1.7rem; font-style: italic;
+       text-shadow: 0 0 18px currentColor; will-change: transform, opacity; opacity: 0; }
+  #hud { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 16px; font: 400 11px/1.5 "JetBrains Mono", monospace; color: #ffffffb3; }
+  #hud b { display: block; font-size: 24px; font-weight: 400; color: #fff; letter-spacing: -.02em; }
+  #hud small { color: #ffffff66; }
+  #hud span { display: block; margin-bottom: 8px; }
+  #stages { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 16px; display: flex; gap: 14px;
+            font: 400 11px "JetBrains Mono", monospace; color: #ffffff55; }
+  #stages i { font-style: normal; display: flex; align-items: center; gap: 6px; transition: color .3s; }
+  #stages i::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  #stages i.on { color: var(--rosa); }
+  #quote { position: absolute; left: 0; right: 0; bottom: 0; padding: 18vh 24px calc(5vh + env(safe-area-inset-bottom)); text-align: center; opacity: 0;
+           background: linear-gradient(transparent, #05020acc 60%); }
+  #quote p { font-size: clamp(1.6rem, 5.4vw, 3rem); font-style: italic; line-height: 1.25; color: #ffe3ee;
+             text-shadow: 0 0 22px #ff7fb099, 0 0 6px #000; }
+  #hint { position: absolute; bottom: 8vh; left: 0; right: 0; text-align: center; font-size: 1.15rem; font-style: italic; color: #ffffffaa; transition: opacity .5s; }
+  #hint::after { content: ""; display: block; width: 1px; height: 34px; margin: 10px auto 0; background: linear-gradient(#ffffffaa, transparent); animation: baja 1.8s ease-in-out infinite; }
+  @keyframes baja { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
+  @media (prefers-reduced-motion: reduce) { #hint::after { animation: none; } }
+</style>
+</head>
+<body>
+<div id="scroll"></div>
+<div id="stage" aria-label="Un tulipán hecho de palabras de amor en muchos idiomas">
+  <canvas id="gl"></canvas>
+  <div id="words" aria-hidden="true"></div>
+  <div id="hud"><span><small>frases</small><b id="nS">0</b></span><span><small>idiomas</small><b id="nL">0</b></span></div>
+  <div id="hint">desliza hacia abajo</div>
+  <div id="quote"><p>Feliz cumpleaños Rebe hermosa,<br>te amo en todos estos idiomas</p></div>
+  <div id="stages"><i>brote</i><i>tallo</i><i>flor</i><i>frase</i></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ====== Personaliza aquí ====== */
+const TOTAL_FRASES = 22186;       // número que cuenta el contador de "frases"
+/* ================================ */
+
+const LANGS = [
+ ["English","I love you"],["Español","Te amo"],["Français","Je t’aime"],["Deutsch","Ich liebe dich"],["Italiano","Ti amo"],
+ ["Português","Eu te amo"],["Nederlands","Ik hou van je"],["Svenska","Jag älskar dig"],["Norsk","Jeg elsker deg"],["Dansk","Jeg elsker dig"],
+ ["Suomi","Minä rakastan sinua"],["Polski","Kocham cię"],["Čeština","Miluji tě"],["Slovenčina","Ľúbim ťa"],["Magyar","Szeretlek"],
+ ["Română","Te iubesc"],["Ελληνικά","Σ’ αγαπώ"],["Русский","Я тебя люблю"],["Українська","Я тебе кохаю"],["Български","Обичам те"],
+ ["Српски","Волим те"],["Hrvatski","Volim te"],["Türkçe","Seni seviyorum"],["العربية","أحبك"],["עברית","אני אוהב אותך"],
+ ["فارسی","دوستت دارم"],["اردو","میں تم سے پیار کرتا ہوں"],["हिन्दी","मैं तुमसे प्यार करता हूँ"],["বাংলা","আমি তোমাকে ভালোবাসি"],
+ ["தமிழ்","நான் உன்னை காதலிக்கிறேன்"],["తెలుగు","నేను నిన్ను ప్రేమిస్తున్నాను"],["മലയാളം","ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു"],
+ ["ગુજરાતી","હું તને પ્રેમ કરું છું"],["ਪੰਜਾਬੀ","ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ"],["ಕನ್ನಡ","ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ"],
+ ["मराठी","मी तुझ्यावर प्रेम करतो"],["नेपाली","म तिमीलाई माया गर्छु"],["සිංහල","මම ඔබට ආදරෙයි"],["ไทย","ฉันรักเธอ"],
+ ["Tiếng Việt","Anh yêu em"],["ខ្មែរ","ខ្ញុំស្រលាញ់អ្នក"],["한국어","사랑합니다"],["日本語","愛してる"],["中文","我爱你"],
+ ["Bahasa Indonesia","Aku cinta kamu"],["Bahasa Melayu","Saya cinta padamu"],["Filipino","Mahal kita"],["Kiswahili","Nakupenda"],
+ ["isiZulu","Ngiyakuthanda"],["Afrikaans","Ek het jou lief"],["Yorùbá","Mo nifẹ rẹ"],["አማርኛ","እወድሃለሁ"],["Soomaali","Waan ku jeclahay"],
+ ["Cymraeg","Dw i’n dy garu di"],["Gaeilge","Tá grá agam duit"],["Gàidhlig","Tha gaol agam ort"],["Íslenska","Ég elska þig"],
+ ["Català","T’estimo"],["Euskara","Maite zaitut"],["Galego","Quérote"],["Latina","Te amo"],["Esperanto","Mi amas vin"],
+ ["Shqip","Të dua"],["Lietuvių","Aš tave myliu"],["Latviešu","Es tevi mīlu"],["Eesti","Ma armastan sind"],["Հայերեն","Ես քեզ սիրում եմ"],
+ ["ქართული","მიყვარხარ"],["Kreyòl ayisyen","Mwen renmen ou"],["ʻŌlelo Hawaiʻi","Aloha au iā ʻoe"],["Te Reo Māori","Aroha ana ahau ki a koe"],
+ ["Guaraní","Rohayhu"],["Quechua","Munakuyki"],["Nāhuatl","Nimitztlazohtla"],["ייִדיש","איך האב דיך ליב"],["Монгол","Би чамд хайртай"],
+ ["Қазақша","Мен сені жақсы көремін"],["Azərbaycanca","Mən səni sevirəm"],["Malti","Inħobbok"],["Lëtzebuergesch","Ech hunn dech gär"],
+ ["Gagana Sāmoa","Ou te alofa ia te oe"],["Lea faka-Tonga","ʻOku ou ʻofa atu"]
+];
+const NL = LANGS.length;
+
+/* ---------- Three.js ---------- */
+const canvas = document.getElementById("gl");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setClearColor(0x05020a, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 60);
+const flor = new THREE.Group(); scene.add(flor);
+
+const U = { uTime:{value:0}, uGlitch:{value:1}, uReveal:{value:0}, uBloom:{value:0}, uGrow:{value:0}, uWord:{value:.075}, uAtlas:{value:null} };
+
+const GLSL_COMUN = `
+  float hash(float n){ return fract(sin(n)*43758.5453); }
+  vec3 dispersa(vec3 p, float r, float reveal){
+    vec3 d = vec3(hash(r*13.), hash(r*29.), hash(r*47.)) - .5;
+    return p + d * (1. - reveal) * 3.5;
+  }
+  vec3 glitch(vec3 p, float g, float t){
+    float band = floor(p.y*40.), tk = floor(t*8.);
+    p.x += (hash(band+tk) - .5) * g * 3. * step(.55, hash(band*1.7+tk));
+    return p;
+  }`;
+/* Cada instancia es una palabra: un rectángulo con el texto, pegado a la superficie */
+const FRAG = `
+  uniform sampler2D uAtlas;
+  varying vec2 vUv; varying vec3 vCol; varying vec4 vRange;
+  void main(){
+    vec2 uv = vUv;
+    if(!gl_FrontFacing) uv.x = vRange.x + vRange.z - uv.x;   // que no se lea al revés por dentro
+    if(texture2D(uAtlas, uv).a < .4) discard;
+    gl_FragColor = vec4(vCol, 1.);
+  }`;
+const VARYINGS = `varying vec2 vUv; varying vec3 vCol; varying vec4 vRange;`;
+
+const petalMat = new THREE.ShaderMaterial({
+  uniforms: U, fragmentShader: FRAG, side: THREE.DoubleSide,
+  vertexShader: GLSL_COMUN + VARYINGS + `
+    attribute vec4 aP; attribute vec4 aUV; attribute vec2 aR;
+    uniform float uBloom, uTime, uGlitch, uReveal, uWord;
+    vec3 surf(float s, float v, float az, float layer, float b){
+      float a0 = mix(.5, .78, b), k = mix(-.55, .2, b);
+      if(abs(k) < .03) k = k < 0. ? -.03 : .03;
+      float t = s * (1.75 - layer*.28);
+      float r = .07 + (cos(a0) - cos(a0 + k*t)) / k;
+      float y = (sin(a0 + k*t) - sin(a0)) / k;
+      float shape = pow(sin(3.14159*pow(s,.7)), .6);
+      float phi = az + v * mix(1., .62, b) * shape * (1. - .08*layer);
+      r *= 1. - .12*v*v*shape;
+      y += .07*b*sin(v*3. + az*2.)*s*s;
+      return vec3(r*cos(phi), y, r*sin(phi));
+    }
+    void main(){
+      float s = aP.x, v = aP.y, az = aP.z, layer = aP.w, rnd = aR.x;
+      float b = clamp((uBloom - layer*.18)/.82, 0., 1.); b = b*b*(3. - 2.*b);
+      vec3 c  = surf(s, v, az, layer, b);
+      vec3 tv = normalize(surf(s, v + .06, az, layer, b) - c + 1e-5);
+      vec3 ts = normalize(surf(s + .02, v, az, layer, b) - c + 1e-5);
+      vec3 n  = normalize(cross(tv, ts));
+      if(dot(n, vec3(c.x, 0., c.z)) < 0.) n = -n;
+      float ang = (fract(rnd*7.31) - .5) * 1.9;               // palabras amontonadas, cada una torcida distinto
+      vec3 dx = normalize(cos(ang)*tv + sin(ang)*cross(n, tv));
+      vec3 dy = cross(n, dx);
+      float wd = uWord * (.8 + fract(rnd*3.7)*.6);
+      vec3 off = glitch(dispersa(c, rnd, uReveal), uGlitch, uTime) - c;
+      vec3 p = c + off + dx*position.x*wd*aR.y + dy*position.y*wd;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      vec3 col = mix(vec3(.55,.06,.27), vec3(1.,.55,.75), s*.8 + .1);
+      col = mix(col, vec3(1.,.85,.92), smoothstep(.7, 1., abs(v)) * .45);
+      col *= (.55 + .65*fract(rnd*5.9)) * (.6 + .5*abs(normalize(normalMatrix*n).z));
+      vCol = mix(col, vec3(1.,.3,.9), uGlitch*.6);
+      vUv = mix(aUV.xy, aUV.zw, position.xy + .5);
+      vRange = aUV;
+    }`
+});
+
+const stemMat = new THREE.ShaderMaterial({
+  uniforms: U, fragmentShader: FRAG, side: THREE.DoubleSide,
+  vertexShader: GLSL_COMUN + VARYINGS + `
+    attribute vec3 aC; attribute vec3 aTan; attribute vec3 aN; attribute vec4 aUV; attribute vec3 aR;
+    uniform float uTime, uGlitch, uGrow, uReveal, uWord;
+    void main(){
+      float rnd = aR.x;
+      float ang = (fract(rnd*7.31) - .5) * 2.2;
+      vec3 dx = normalize(cos(ang)*aTan + sin(ang)*cross(aN, aTan));
+      vec3 dy = cross(aN, dx);
+      float wd = uWord * .75 * (.8 + fract(rnd*3.7)*.6) * step(aR.z, uGrow);
+      vec3 c = glitch(dispersa(aC, rnd, uReveal), uGlitch, uTime);
+      vec3 p = c + dx*position.x*wd*aR.y + dy*position.y*wd;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      vec3 col = mix(vec3(.10,.85,.55), vec3(.7,1.,.9), fract(rnd*5.9));
+      col *= .6 + .5*abs(normalize(normalMatrix*aN).z);
+      vCol = mix(col, vec3(1.,.3,.9), uGlitch*.35);
+      vUv = mix(aUV.xy, aUV.zw, position.xy + .5);
+      vRange = aUV;
+    }`
+});
+
+/* Atlas: una textura con todas las frases, una por celda */
+function construirAtlas() {
+  const CW = 512, CH = 64, COLS = 8, TW = 4096, TH = 1024;
+  const c = document.createElement("canvas"); c.width = TW; c.height = TH;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.textBaseline = "middle"; x.textAlign = "center";
+  const info = LANGS.map(([, t], i) => {
+    const col = i % COLS, row = (i / COLS) | 0, cx = col*CW + CW/2;
+    let size = 46; const fuente = s => `500 ${s}px "Cormorant Garamond", Georgia, "Noto Sans", sans-serif`;
+    x.font = fuente(size); let w = x.measureText(t).width;
+    if (w > CW - 30) { size *= (CW - 30) / w; x.font = fuente(size); w = x.measureText(t).width; }
+    x.fillText(t, cx, row*CH + CH/2 + 2);
+    const pw = w + 10;
+    return { u0:(cx - pw/2)/TW, u1:(cx + pw/2)/TW, v1:1 - row*CH/TH, v0:1 - (row+1)*CH/TH, asp:pw/CH };
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  U.uAtlas.value = tex;
+  return info;
+}
+
+function malla(mat, n, attrs) {
+  const base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
+  g.index = base.index; g.setAttribute("position", base.attributes.position);
+  for (const k in attrs) g.setAttribute(k, new THREE.InstancedBufferAttribute(attrs[k].a, attrs[k].n));
+  g.instanceCount = n;
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; flor.add(m);
+}
+
+function construir() {
+  const info = construirAtlas();
+  const palabra = () => info[(Math.random()*NL) | 0];
+
+  /* Pétalos: 6 pétalos, cada palabra pegada a la superficie y torcida al azar */
+  const n = innerWidth < 700 ? 5500 : 9000;
+  const aP = new Float32Array(n*4), aUV = new Float32Array(n*4), aR = new Float32Array(n*2);
+  for (let i = 0; i < n; i++) {
+    const k = (Math.random()*6) | 0, layer = k % 2, idx = (k - layer) / 2, w = palabra();
+    aP.set([.05 + Math.random()*.92, Math.random()*2 - 1, idx*Math.PI*2/3 + layer*Math.PI/3, layer], i*4);
+    aUV.set([w.u0, w.v0, w.u1, w.v1], i*4); aR.set([Math.random(), w.asp], i*2);
+  }
+  malla(petalMat, n, { aP:{a:aP,n:4}, aUV:{a:aUV,n:4}, aR:{a:aR,n:2} });
+
+  /* Tallo y hojas: palabras verdes que crecen hacia abajo con uGrow */
+  const C = [], T = [], N = [], UV = [], R = [], H = 4.1;
+  const add = (c, t, nn, y) => {
+    const w = palabra(); C.push(...c); T.push(...t); N.push(...nn); UV.push(w.u0, w.v0, w.u1, w.v1);
+    R.push(Math.random(), w.asp, Math.min(1, Math.max(0, -y / H)));
+  };
+  const norm = v => { const l = Math.hypot(...v) || 1; return v.map(a => a/l); };
+  for (let i = 0; i < 2000; i++) {
+    const y = -Math.random()*H, a = Math.random()*6.283, rad = .05 - .012*(-y/H);
+    add([.12*Math.sin(y*.9) + Math.cos(a)*rad, y, .08*Math.cos(y*.7) + Math.sin(a)*rad],
+        norm([.108*Math.cos(y*.9), 1, -.056*Math.sin(y*.7)]), [Math.cos(a), 0, Math.sin(a)], y);
+  }
+  [[-1.9, .5], [-2.7, 3.6]].forEach(([y0, th]) => {
+    const dx = Math.cos(th), dz = Math.sin(th);
+    for (let i = 0; i < 1100; i++) {
+      const t = Math.random(), u = Math.random()*2 - 1, w = .34*Math.pow(Math.sin(Math.PI*t), .8)*(1 - .3*t);
+      const c = 1.5*t + .05, y = y0 + 1.0*t - .85*t*t - .08*u*u;
+      const tan = norm([dx*1.5, 1 - 1.7*t, dz*1.5]), per = [-dz, 0, dx];
+      let nn = norm([tan[1]*per[2] - tan[2]*per[1], tan[2]*per[0] - tan[0]*per[2], tan[0]*per[1] - tan[1]*per[0]]);
+      if (nn[1] < 0) nn = nn.map(a => -a);
+      add([dx*c - dz*u*w, y, dz*c + dx*u*w], tan, nn, y);
+    }
+  });
+  const m = C.length / 3;
+  malla(stemMat, m, { aC:{a:new Float32Array(C),n:3}, aTan:{a:new Float32Array(T),n:3}, aN:{a:new Float32Array(N),n:3},
+                      aUV:{a:new Float32Array(UV),n:4}, aR:{a:new Float32Array(R),n:3} });
+}
+(async () => {
+  try { await Promise.race([document.fonts.load('500 46px "Cormorant Garamond"'), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+  construir();
+})();
+
+/* ---------- Línea de tiempo del scroll ----------
+   [progreso, camY, camZ, mirarY, floración, tallo, glitch, ensamblado] */
+const K = [
+  [0,    .9, 4.4,  .8, 0, .15, 1.0, .05],
+  [.14,  .9, 3.8,  .8, 0, .15, .55, .9 ],
+  [.34, -1.3, 4.8, -1.2, 0, 1,  .15, 1 ],
+  [.58,  .9, 4.3,  .9, 1, 1,  .02, 1 ],
+  [.70, 1.6, 2.0,  .7, 1, 1,  0,   1 ],
+  [.78, 1.7, 1.3,  .3, 1, 1,  .2,  1 ],
+  [1,  -1.5, 10.4, -1.6, 1, 1,  0,   1 ]
+];
+const ease = u => u*u*(3 - 2*u);
+function muestra(p) {
+  for (let i = 0; i < K.length - 1; i++) if (p <= K[i+1][0]) {
+    const u = ease((p - K[i][0]) / (K[i+1][0] - K[i][0]));
+    return K[i].map((v, j) => v + (K[i+1][j] - v) * u);
+  }
+  return K[K.length - 1];
+}
+const smooth = (a, b, x) => ease(Math.min(1, Math.max(0, (x - a) / (b - a))));
+
+/* ---------- Palabras que vuelan hacia la cámara ---------- */
+const wordsEl = document.getElementById("words"), COLORS = ["#5dffb4", "#ffffff", "#ffb3d1"];
+const WORDS = Array.from({ length: 26 }, (_, i) => {
+  const el = document.createElement("div"); el.className = "w"; el.style.color = COLORS[i % 3]; wordsEl.appendChild(el);
+  const sx = i % 2 ? 1 : -1;
+  return { el, x: sx*(.1 + Math.random()*.32), y: (Math.random() - .5)*.8, o: i/26, idx: (i*7) % NL, lq: 0, shown: -1 };
+});
+
+/* ---------- Bucle ---------- */
+const $ = id => document.getElementById(id), stageEls = [...document.querySelectorAll("#stages i")];
+let target = 0, cur = 0, mx = 0, intro = 0, W = 1, H = 1;
+const fmt = n => Math.round(n).toLocaleString("es-MX");
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  camera.fov = W / H < .8 ? 52 : 40;         // más ancho en pantallas verticales
+  camera.updateProjectionMatrix();
+}
+function onScroll() { target = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight); }
+addEventListener("resize", resize); addEventListener("scroll", onScroll, { passive: true });
+addEventListener("pointermove", e => { mx = e.clientX / W - .5; });
+resize(); onScroll(); cur = target;
+
+const t0 = performance.now();
+(function frame(now) {
+  const time = (now - t0) / 1000;
+  cur += (target - cur) * .08;
+  intro = Math.min(1, time / 3);
+  const [, cy, cz, ty, bloom, grow, gl, rev] = muestra(cur);
+
+  U.uTime.value = time;
+  U.uBloom.value = bloom; U.uGrow.value = grow;
+  U.uGlitch.value = gl + (cur > .3 && cur < .37 ? .25 : 0);
+  U.uReveal.value = Math.max(rev, .85 * ease(intro) * (cur < .14 ? 1 : 0));
+
+  flor.rotation.y = cur * 6 + time * .12;
+  camera.position.set(mx * .5, cy, cz);
+  camera.lookAt(0, ty, 0);
+  renderer.render(scene, camera);
+
+  // palabras
+  const env = smooth(.1, .2, cur) * (1 - smooth(.72, .8, cur));
+  WORDS.forEach(w => {
+    let q = ((cur - .1) * 3 + w.o) % 1; if (q < 0) q += 1;
+    if (q < w.lq) w.idx += 11;
+    w.lq = q;
+    const li = w.idx % NL;
+    if (li !== w.shown) { w.el.textContent = LANGS[li][1]; w.shown = li; }
+    const s = .15 + q*q*4.5;
+    w.el.style.opacity = (env * Math.pow(Math.sin(Math.PI*q), .8)).toFixed(3);
+    w.el.style.transform = `translate(-50%,-50%) translate(${w.x*s*W}px,${w.y*s*H}px) scale(${s})`;
+  });
+
+  // interfaz
+  $("nS").textContent = fmt(TOTAL_FRASES * smooth(0, .62, cur));
+  $("nL").textContent = Math.ceil(NL * Math.min(1, cur / .5));
+  const st = cur < .14 ? 0 : cur < .34 ? 1 : cur < .78 ? 2 : 3;
+  stageEls.forEach((e, i) => e.classList.toggle("on", i === st));
+  $("quote").style.opacity = smooth(.85, .97, cur);
+  $("hint").style.opacity = cur < .02 ? 1 : 0;
+  requestAnimationFrame(frame);
+})(performance.now());
+</script>
+</body>
+</html>
